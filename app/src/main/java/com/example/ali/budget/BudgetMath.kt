@@ -134,7 +134,7 @@ object BudgetMath {
     /** «12 446 ₸» */
     fun kzt(v: Double): String {
         val n = NumberFormat.getIntegerInstance(Locale.forLanguageTag("ru-RU")).format(v.roundToLong())
-        return "$n ₸".replace(' ', ' ')
+        return "$n ₸".replace(' ', '\u00A0').replace('\u202F', '\u00A0')  // неразрывные пробелы: число не рвётся на две строки
     }
 
     /** «−1 100 ₸» для отрицательных. */

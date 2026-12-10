@@ -238,8 +238,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun add(line: ChatLine) {
         chat.value = (chat.value + line).takeLast(100)
-        val snapshot = chat.value
-        viewModelScope.launch(Dispatchers.IO) { ChatStore.save(ctx, snapshot) }
+        // Пишем всегда самое свежее состояние и по очереди, чтобы старая копия не затёрла новую
+        viewModelScope.launch(Dispatchers.IO) { ChatStore.save(ctx) { chat.value } }
     }
 
     fun listen() {
@@ -328,7 +328,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearChat() {
         chat.value = emptyList()
-        viewModelScope.launch(Dispatchers.IO) { ChatStore.save(ctx, emptyList()) }
+        viewModelScope.launch(Dispatchers.IO) { ChatStore.save(ctx) { chat.value } }
         pendingAction.value = null
     }
 
@@ -351,7 +351,10 @@ internal object ChatStore {
         }
     }.getOrDefault(emptyList())
 
-    fun save(c: android.content.Context, list: List<JarvisViewModel.ChatLine>) {
+    /** latest читается внутри блокировки: последняя запись всегда самая свежая. */
+    @Synchronized
+    fun save(c: android.content.Context, latest: () -> List<JarvisViewModel.ChatLine>) {
+        val list = latest()
         runCatching {
             val arr = org.json.JSONArray()
             list.takeLast(100).forEach { arr.put(org.json.JSONObject().put("u", it.fromUser).put("t", it.text).put("e", it.isError)) }

@@ -44,14 +44,14 @@ fun <T> AliSubTabs(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 6.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
                 .horizontalScroll(scroll),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { t ->
@@ -64,14 +64,10 @@ fun <T> AliSubTabs(
                         .background(bg)
                         .clickable { onSelect(t.key) }
                         .heightIn(min = 40.dp)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Иконка только у выбранной вкладки: ряд короче и спокойнее
-                    if (t.icon != null && on) {
-                        Icon(t.icon, contentDescription = null, tint = if (on) MaterialTheme.colorScheme.primary else fg, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                    }
+                    // Без иконок: все вкладки помещаются в одну строку
                     Text(
                         t.label,
                         color = fg,

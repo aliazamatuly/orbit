@@ -224,6 +224,7 @@ private fun Bubble(line: JarvisViewModel.ChatLine, onCopy: () -> Unit, onEdit: (
     val mine = line.fromUser
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+      Box {
         Column(
             Modifier
                 .widthIn(max = 320.dp)
@@ -254,5 +255,6 @@ private fun Bubble(line: JarvisViewModel.ChatLine, onCopy: () -> Unit, onEdit: (
                 androidx.compose.material3.DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; onEdit() })
             }
         }
+      }
     }
 }

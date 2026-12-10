@@ -84,6 +84,8 @@ fun SettingsScreen(vm: JarvisViewModel, modifier: Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { JarvisCard(settings, vm) }
+        item { VoiceCard(settings, vm) }
+        item { QuietCard(settings, vm) }
         item { PhoneSetupCard(context, tick) }
         item { AlarmSettingsCard(settings, vm) }
         item { SmsCard(settings, tick) }
@@ -351,8 +353,6 @@ private fun JarvisCard(s: AppSettings, vm: JarvisViewModel) {
         }
 
     }
-    VoiceCard(s, vm)
-    QuietCard(s, vm)
 }
 
 @Composable
