@@ -12,6 +12,10 @@ class BudgetRepository(context: Context) {
     private val appContext = context.applicationContext
     private val dao = BudgetDatabase.get(appContext).dao()
     private val settingsStore = BudgetSettings(appContext)
+    internal val daoForAuto get() = dao
+    val settings get() = settingsStore
+
+    val pending: Flow<List<PendingTx>> = dao.observePending()
 
     private val _config = MutableStateFlow(settingsStore.load())
     val config: StateFlow<BudgetConfig> = _config
@@ -30,18 +34,20 @@ class BudgetRepository(context: Context) {
         category: Category,
         note: String,
         day: LocalDate = LocalDate.now(),
-        source: String = "manual"
+        source: String = "manual",
+        isIncome: Boolean = false
     ): Expense {
         val rate = _config.value.rate
         val kzt = if (currency == "MYR") amount * rate else amount
         val e = Expense(
             epochDay = day.toEpochDay(),
             amountKzt = (kzt * 100).roundToInt() / 100.0,
-            category = category.key,
+            category = if (isIncome) "income" else category.key,
             note = note.trim(),
             originalAmount = amount,
             originalCurrency = currency,
-            source = source
+            source = source,
+            isIncome = isIncome
         )
         val id = dao.insert(e)
         return e.copy(id = id)
@@ -56,6 +62,15 @@ class BudgetRepository(context: Context) {
     suspend fun delete(id: Long) = dao.delete(id)
 
     suspend fun all(): List<Expense> = dao.getAll()
+
+    /** «Записать» для траты из уведомления. */
+    suspend fun confirmPending(id: Long): Expense? {
+        val p = dao.getPending(id) ?: return null
+        dao.deletePending(id)
+        return add(p.amount, p.currency, Category.guess(p.merchant), p.merchant, source = "auto", isIncome = p.isIncome)
+    }
+
+    suspend fun dismissPending(id: Long) = dao.deletePending(id)
 
     suspend fun summary(today: LocalDate = LocalDate.now()): BudgetSummary =
         BudgetMath.summarize(dao.getAll(), _config.value, today)
@@ -141,7 +156,7 @@ class BudgetRepository(context: Context) {
 
     /** Частые траты для кнопок «в одно касание»: одинаковое название, категория и сумма. */
     fun frequent(all: List<Expense>, limit: Int = 6): List<Expense> =
-        all.filter { it.source != "bank" && it.note.isNotBlank() }
+        all.filter { it.source != "bank" && it.source != "auto" && !it.isIncome && it.note.isNotBlank() }
             .groupBy { Triple(it.note.lowercase(), it.category, it.originalAmount to it.originalCurrency) }
             .entries
             .sortedWith(compareByDescending<Map.Entry<Triple<String, String, Pair<Double, String>>, List<Expense>>> { it.value.size }

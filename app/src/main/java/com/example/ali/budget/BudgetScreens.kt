@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -90,6 +91,7 @@ fun BudgetRoot(vm: BudgetViewModel, spendRequest: Int = 0, onSpendHandled: () ->
     val config by vm.config.collectAsState()
     val expenses by vm.expenses.collectAsState()
     val frequent by vm.frequent.collectAsState()
+    val pending by vm.pending.collectAsState()
 
     LaunchedEffect(Unit) { vm.refreshDay() }
     LaunchedEffect(spendRequest) { if (spendRequest > 0) tab = 0 }
@@ -103,11 +105,12 @@ fun BudgetRoot(vm: BudgetViewModel, spendRequest: Int = 0, onSpendHandled: () ->
     }
 
     val onAdded: (Expense) -> Unit = { e ->
-        message("−${BudgetMath.kzt(e.amountKzt)} · ${e.note.ifBlank { Category.of(e.category).label }}") { vm.delete(e) }
+        val sign = if (e.isIncome) "+" else "−"
+        message("$sign${BudgetMath.kzt(e.amountKzt)} · ${e.note.ifBlank { if (e.isIncome) "Пополнение" else Category.of(e.category).label }}") { vm.delete(e) }
     }
     val onDelete: (Expense) -> Unit = { e ->
         vm.delete(e)
-        message("Удалено: ${e.note.ifBlank { Category.of(e.category).label }}") { vm.restore(e) }
+        message("Удалено: ${e.note.ifBlank { if (e.isIncome) "Пополнение" else Category.of(e.category).label }}") { vm.restore(e) }
     }
 
     Scaffold(
@@ -128,7 +131,7 @@ fun BudgetRoot(vm: BudgetViewModel, spendRequest: Int = 0, onSpendHandled: () ->
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> WeekScreen(summary, config, expenses, frequent, spendRequest, onSpendHandled, vm, onAdded, onDelete)
+                0 -> WeekScreen(summary, config, expenses, frequent, pending, spendRequest, onSpendHandled, vm, onAdded, onDelete)
                 1 -> HistoryScreen(expenses, config, onDelete, vm::update)
                 2 -> AnalyticsScreen(summary)
                 else -> BudgetSettingsScreen(config, vm, ::message)
@@ -145,6 +148,7 @@ private fun WeekScreen(
     c: BudgetConfig,
     expenses: List<Expense>,
     frequent: List<Expense>,
+    pending: List<PendingTx>,
     spendRequest: Int,
     onSpendHandled: () -> Unit,
     vm: BudgetViewModel,
@@ -157,6 +161,9 @@ private fun WeekScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { HeroCard(s, c) }
+        if (pending.isNotEmpty()) {
+            item { PendingCard(pending, vm) }
+        }
         item { QuickAdd(c, frequent, spendRequest, onSpendHandled, vm, onAdded) }
         item { PoolCard(s, c) }
         item {
@@ -209,7 +216,7 @@ private fun HeroCard(s: BudgetSummary, c: BudgetConfig) {
             )
             Spacer(Modifier.height(14.dp))
             LinearProgressIndicator(
-                progress = { (s.weekSpent / s.weekLimit).toFloat().coerceIn(0f, 1f) },
+                progress = { (s.weekSpent / (s.weekLimit + s.weekIncome).coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth().height(10.dp),
                 color = color,
                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -220,6 +227,14 @@ private fun HeroCard(s: BudgetSummary, c: BudgetConfig) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Потрачено ${BudgetMath.kzt(s.weekSpent)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("из ${BudgetMath.kzt(s.weekLimit)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (s.weekIncome > 0) {
+                Text(
+                    "Пополнения за неделю: +${BudgetMath.kzt(s.weekIncome)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AliColors.Good,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
             if (s.todaySpent > 0) {
                 Text(
@@ -246,11 +261,13 @@ private fun QuickAdd(
     var currency by rememberSaveable(c.inputCurrency) { mutableStateOf(c.inputCurrency) }
     var category by rememberSaveable { mutableStateOf(Category.SHOP.key) }
     var note by rememberSaveable { mutableStateOf("") }
+    var income by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val amount = BudgetMath.parseAmount(amountText)
 
     LaunchedEffect(spendRequest) {
         if (spendRequest > 0) {
+            income = BudgetRequests.income
             runCatching { focus.requestFocus() }
             onSpendHandled()
         }
@@ -258,14 +275,19 @@ private fun QuickAdd(
 
     fun submit() {
         val a = amount ?: return
-        vm.add(a, currency, Category.of(category), note, onAdded)
+        vm.add(a, currency, Category.of(category), note, income, onAdded)
         amountText = ""
         note = ""
     }
 
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Записать трату", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !income, onClick = { income = false }, label = { Text("Трата") },
+                    modifier = Modifier.height(40.dp))
+                FilterChip(selected = income, onClick = { income = true }, label = { Text("Пополнение") },
+                    modifier = Modifier.height(40.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = amountText,
@@ -287,7 +309,7 @@ private fun QuickAdd(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            Row(
+            if (!income) Row(
                 Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -302,7 +324,7 @@ private fun QuickAdd(
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it.take(60) },
-                placeholder = { Text("Что купил (необязательно)") },
+                placeholder = { Text(if (income) "Откуда (необязательно)" else "Что купил (необязательно)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -313,9 +335,9 @@ private fun QuickAdd(
                 enabled = amount != null,
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Text("Добавить трату", fontWeight = FontWeight.SemiBold)
+                Text(if (income) "Добавить пополнение" else "Добавить трату", fontWeight = FontWeight.SemiBold)
             }
-            if (frequent.isNotEmpty()) {
+            if (frequent.isNotEmpty() && !income) {
                 Text("Частые, в одно касание:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(
                     Modifier.horizontalScroll(rememberScrollState()),
@@ -383,7 +405,8 @@ private fun PoolCard(s: BudgetSummary, c: BudgetConfig) {
                 drawStopIndicator = {}
             )
             Text(
-                "Потрачено ${BudgetMath.kzt(s.poolSpent)} из ${BudgetMath.kzt(s.poolAmount)} (с ${c.poolStart.format(shortFmt)})",
+                "Потрачено ${BudgetMath.kzt(s.poolSpent)} из ${BudgetMath.kzt(s.poolAmount)} (с ${c.poolStart.format(shortFmt)})" +
+                    (if (s.poolIncome > 0) " · пополнения +${BudgetMath.kzt(s.poolIncome)}" else ""),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -407,6 +430,9 @@ private fun PoolCard(s: BudgetSummary, c: BudgetConfig) {
 @Composable
 private fun ExpenseRow(e: Expense, c: BudgetConfig, showDay: Boolean, onDelete: (Expense) -> Unit, onClick: (() -> Unit)? = null) {
     val cat = Category.of(e.category)
+    val icon = if (e.isIncome) Icons.Filled.Add else cat.icon
+    val tint = if (e.isIncome) AliColors.Good else Color(cat.color)
+    val label = if (e.isIncome) "Пополнение" else cat.label
     Row(
         Modifier
             .fillMaxWidth()
@@ -416,22 +442,27 @@ private fun ExpenseRow(e: Expense, c: BudgetConfig, showDay: Boolean, onDelete: 
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(36.dp).background(Color(cat.color).copy(alpha = 0.18f), CircleShape),
+            Modifier.size(36.dp).background(tint.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center
-        ) { Icon(cat.icon, null, Modifier.size(20.dp), tint = Color(cat.color)) }
+        ) { Icon(icon, null, Modifier.size(20.dp), tint = tint) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.note.ifBlank { cat.label }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
+            Text(e.note.ifBlank { label }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             val sub = buildList {
-                add(cat.label)
+                add(label)
                 if (showDay) add(LocalDate.ofEpochDay(e.epochDay).format(DateTimeFormatter.ofPattern("EE, d MMM", ru)))
                 if (e.originalCurrency == "MYR") add(originalText(e))
                 if (e.source == "bank") add("выписка")
                 if (e.source == "jarvis") add("через Jarvis")
+                if (e.source == "auto") add("из уведомления")
             }
             Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        Text("−${BudgetMath.kzt(e.amountKzt)}", fontWeight = FontWeight.SemiBold)
+        Text(
+            (if (e.isIncome) "+" else "−") + BudgetMath.kzt(e.amountKzt),
+            fontWeight = FontWeight.SemiBold,
+            color = if (e.isIncome) AliColors.Good else MaterialTheme.colorScheme.onSurface
+        )
         IconButton(onClick = { onDelete(e) }) {
             Icon(Icons.Filled.Close, contentDescription = "Удалить", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -463,7 +494,7 @@ private fun HistoryScreen(expenses: List<Expense>, c: BudgetConfig, onDelete: (E
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Text(BudgetMath.kzt(list.sumOf { it.amountKzt }), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(BudgetMath.kzt(list.filter { !it.isIncome }.sumOf { it.amountKzt }), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             items(list, key = { it.id }) { e -> ExpenseRow(e, c, showDay = false, onDelete = onDelete, onClick = { editing = e }) }
@@ -483,7 +514,7 @@ private fun EditExpenseDialog(e: Expense, c: BudgetConfig, onDismiss: () -> Unit
     val date = runCatching { LocalDate.parse(dateText.trim(), inputFmt) }.getOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Изменить трату") },
+        title = { Text(if (e.isIncome) "Изменить пополнение" else "Изменить трату") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -499,7 +530,7 @@ private fun EditExpenseDialog(e: Expense, c: BudgetConfig, onDismiss: () -> Unit
                 }
                 OutlinedTextField(value = note, onValueChange = { note = it.take(60) }, singleLine = true, label = { Text("Что купил") })
                 OutlinedTextField(value = dateText, onValueChange = { dateText = it }, singleLine = true, label = { Text("Дата (ДД.ММ.ГГГГ)") }, isError = date == null)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!e.isIncome) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Category.entries.forEach { cat ->
                         FilterChip(selected = category == cat.key, onClick = { category = cat.key }, label = { Text(cat.label) }, leadingIcon = { Icon(cat.icon, null, Modifier.size(18.dp)) })
                     }
@@ -622,6 +653,7 @@ private fun BudgetSettingsScreen(c: BudgetConfig, vm: BudgetViewModel, message: 
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { AutoTrackCard(vm) }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -729,4 +761,79 @@ private fun NumField(label: String, value: String, onChange: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         modifier = Modifier.fillMaxWidth()
     )
+}
+
+// ---------------------------------------------------------------- Автоучёт
+
+/** Траты из уведомлений, которые ждут «Записать» / «Не трата». */
+@Composable
+private fun PendingCard(list: List<PendingTx>, vm: BudgetViewModel) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Ждут подтверждения", style = MaterialTheme.typography.titleMedium)
+            list.forEach { p ->
+                val money = if (p.currency == "MYR") "${trim(p.amount)} RM" else BudgetMath.kzt(p.amount)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            (if (p.isIncome) "+" else "−") + money,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (p.isIncome) AliColors.Good else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            p.merchant.ifBlank { if (p.isIncome) "Пополнение" else "Трата" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(onClick = { vm.dismissPending(p) }) { Text(if (p.isIncome) "Нет" else "Не трата") }
+                    Button(onClick = { vm.confirmPending(p) }) { Text("Записать") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoTrackCard(vm: BudgetViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val mode by vm.autoMode.collectAsState()
+    var tick by remember { mutableIntStateOf(0) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) tick++ }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    val enabled = remember(tick) { com.example.study.outlook.OutlookNotificationListener.isNotificationAccessEnabled(context) }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Автоучёт из Kaspi и Wallet", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "ALI читает уведомления Kaspi, Google Wallet, Samsung Pay, Maybank и Touch 'n Go и сам находит траты и пополнения. " +
+                    "Всё остаётся на телефоне, сохраняются только сумма и название магазина.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (enabled) {
+                Text("Доступ к уведомлениям включён", color = AliColors.Good, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                OutlinedButton(
+                    onClick = { com.example.study.outlook.OutlookNotificationListener.openNotificationAccessSettings(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Включить доступ к уведомлениям") }
+                Text("В списке найди «ALI: уведомления» и включи.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = mode == "ask", onClick = { vm.setAutoMode("ask") }, label = { Text("Спрашивать") })
+                FilterChip(selected = mode == "auto", onClick = { vm.setAutoMode("auto") }, label = { Text("Записывать автоматически") })
+            }
+        }
+    }
+}
+
+/** Что открыть по кнопке виджета: трату или пополнение. */
+object BudgetRequests {
+    @Volatile var income: Boolean = false
 }

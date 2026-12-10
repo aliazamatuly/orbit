@@ -1,6 +1,7 @@
 package com.example.ali.budget
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -29,7 +30,21 @@ data class Expense(
     val source: String = "manual",
     /** Внешний id, чтобы не задвоить траты при повторном импорте. */
     val extId: String? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Пополнение (деньги пришли), а не трата. */
+    @ColumnInfo(defaultValue = "0") val isIncome: Boolean = false
+)
+
+/** Трата или пополнение из уведомления банка, которое ждёт «Записать» / «Не трата». */
+@Entity(tableName = "pending_tx")
+data class PendingTx(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val amount: Double,
+    val currency: String,
+    val merchant: String,
+    val isIncome: Boolean,
+    val postedAt: Long,
+    val pkg: String
 )
 
 @Dao
@@ -57,20 +72,76 @@ interface BudgetDao {
 
     @Query("SELECT COUNT(*) FROM expenses")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM expenses WHERE id = :id")
+    suspend fun get(id: Long): Expense?
+
+    /** Для защиты от дублей: такая же сумма из уведомления за последние минуты. */
+    @Query("SELECT COUNT(*) FROM expenses WHERE source = 'auto' AND createdAt >= :since AND originalAmount = :amount AND isIncome = :income")
+    suspend fun recentAuto(since: Long, amount: Double, income: Boolean): Int
+
+    @Query("SELECT * FROM pending_tx ORDER BY postedAt DESC")
+    fun observePending(): Flow<List<PendingTx>>
+
+    @Query("SELECT * FROM pending_tx WHERE id = :id")
+    suspend fun getPending(id: Long): PendingTx?
+
+    @Query("SELECT COUNT(*) FROM pending_tx WHERE postedAt >= :since AND amount = :amount AND isIncome = :income")
+    suspend fun recentPending(since: Long, amount: Double, income: Boolean): Int
+
+    @Insert
+    suspend fun insertPending(p: PendingTx): Long
+
+    @Query("DELETE FROM pending_tx WHERE id = :id")
+    suspend fun deletePending(id: Long)
 }
 
-@Database(entities = [Expense::class], version = 1, exportSchema = false)
+@Database(entities = [Expense::class, PendingTx::class], version = 2, exportSchema = false)
 abstract class BudgetDatabase : RoomDatabase() {
     abstract fun dao(): BudgetDao
 
     companion object {
+        /** 2: пополнения и траты из уведомлений банка. Старые траты остаются как были. */
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN isIncome INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS pending_tx (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "amount REAL NOT NULL, currency TEXT NOT NULL, merchant TEXT NOT NULL, " +
+                        "isIncome INTEGER NOT NULL, postedAt INTEGER NOT NULL, pkg TEXT NOT NULL)"
+                )
+            }
+        }
+
         @Volatile
         private var instance: BudgetDatabase? = null
 
         fun get(context: Context): BudgetDatabase =
             instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(context.applicationContext, BudgetDatabase::class.java, "budget.db")
-                    .build().also { instance = it }
+                instance ?: run {
+                    copyBeforeUpgrade(context.applicationContext)
+                    Room.databaseBuilder(context.applicationContext, BudgetDatabase::class.java, "budget.db")
+                        .addMigrations(MIGRATION_1_2)
+                        .build().also { instance = it }
+                }
             }
+
+        /** Один раз перед первым открытием новой версии: копия файлов как есть, на всякий случай. */
+        private fun copyBeforeUpgrade(app: Context) {
+            val p = app.getSharedPreferences("ali_backup", Context.MODE_PRIVATE)
+            if (p.getBoolean("budget_pre_v2", false)) return
+            runCatching {
+                val src = app.getDatabasePath("budget.db")
+                if (src.exists()) {
+                    val dir = java.io.File(app.getExternalFilesDir(null) ?: app.filesDir, "backups/before-update-budget")
+                    dir.mkdirs()
+                    listOf("", "-wal", "-shm").forEach { s ->
+                        val f = java.io.File(src.path + s)
+                        if (f.exists()) f.copyTo(java.io.File(dir, "budget.db$s"), overwrite = true)
+                    }
+                }
+            }
+            p.edit().putBoolean("budget_pre_v2", true).apply()
+        }
     }
 }

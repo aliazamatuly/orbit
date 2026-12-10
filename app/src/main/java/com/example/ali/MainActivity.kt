@@ -92,7 +92,8 @@ class MainActivity : ComponentActivity() {
                 sectionRequest = SECTION_FOOD
                 cameraRequest.intValue += 1
             }
-            ACTION_SPEND -> {
+            ACTION_SPEND, ACTION_INCOME -> {
+                com.example.ali.budget.BudgetRequests.income = intent.action == ACTION_INCOME
                 sectionRequest = SECTION_BUDGET
                 spendRequest.intValue += 1
             }
@@ -121,5 +122,6 @@ class MainActivity : ComponentActivity() {
         const val ACTION_LISTEN = "com.example.ali.LISTEN"
         const val ACTION_CAMERA = "com.example.ali.ACTION_CAMERA"
         const val ACTION_SPEND = "com.example.ali.SPEND"
+        const val ACTION_INCOME = "com.example.ali.INCOME"
     }
 }

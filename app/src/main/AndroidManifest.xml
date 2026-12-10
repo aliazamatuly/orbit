@@ -132,7 +132,7 @@
         <service
             android:name="com.example.study.outlook.OutlookNotificationListener"
             android:exported="true"
-            android:label="ALI: письма Outlook"
+            android:label="ALI: уведомления"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -217,6 +217,10 @@
         </receiver>
 
         <!-- ===== Бюджет ===== -->
+
+        <receiver
+            android:name="com.example.ali.budget.BankActionReceiver"
+            android:exported="false" />
 
         <receiver
             android:name="com.example.ali.budget.BudgetWidgetReceiver"

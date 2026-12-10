@@ -45,6 +45,11 @@ class BudgetSettings(context: Context) {
             .apply()
     }
 
+    /** Траты из уведомлений банка: "ask" (спрашивать) или "auto" (записывать сразу). */
+    var autoMode: String
+        get() = p.getString("autoMode", "ask") ?: "ask"
+        set(v) = p.edit().putString("autoMode", v).apply()
+
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)
         set(v) = p.edit().putBoolean("seeded", v).apply()

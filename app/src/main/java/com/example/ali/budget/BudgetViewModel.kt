@@ -38,16 +38,37 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         today.value = LocalDate.now()
     }
 
-    fun add(amount: Double, currency: String, category: Category, note: String, onDone: (Expense) -> Unit = {}) {
+    val pending: StateFlow<List<PendingTx>> =
+        repo.pending.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _autoMode = MutableStateFlow(repo.settings.autoMode)
+    val autoMode: StateFlow<String> = _autoMode
+
+    fun setAutoMode(m: String) {
+        repo.settings.autoMode = m
+        _autoMode.value = m
+    }
+
+    fun confirmPending(p: PendingTx) = io {
+        repo.confirmPending(p.id)
+        BankNotifications.cancel(ctx, p.id)
+    }
+
+    fun dismissPending(p: PendingTx) = io {
+        repo.dismissPending(p.id)
+        BankNotifications.cancel(ctx, p.id)
+    }
+
+    fun add(amount: Double, currency: String, category: Category, note: String, isIncome: Boolean = false, onDone: (Expense) -> Unit = {}) {
         viewModelScope.launch(Dispatchers.IO) {
-            val e = repo.add(amount, currency, category, note)
+            val e = repo.add(amount, currency, category, note, isIncome = isIncome)
             BudgetWidget.refresh(ctx)
             launch(Dispatchers.Main) { onDone(e) }
         }
     }
 
     fun repeat(e: Expense, onDone: (Expense) -> Unit = {}) =
-        add(e.originalAmount, e.originalCurrency, Category.of(e.category), e.note, onDone)
+        add(e.originalAmount, e.originalCurrency, Category.of(e.category), e.note, e.isIncome, onDone)
 
     fun update(e: Expense) = io { repo.update(e) }
 

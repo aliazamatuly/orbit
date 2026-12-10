@@ -3,7 +3,7 @@
     <string name="app_name">ALI</string>
     <string name="study_widget_description">Ближайшие дедлайны</string>
     <string name="calories_widget_description">Сколько осталось ккал и белка, кнопка камеры и воды</string>
-    <string name="budget_widget_description">Сколько денег осталось на неделю</string>
+    <string name="budget_widget_description">Сколько осталось на неделю и на месяц, кнопки «Трата» и «Пополнение»</string>
     <string name="ali_widget_description">Бюджет недели, калории и ближайший дедлайн</string>
     <string name="shortcut_talk">Поговорить с Jarvis</string>
     <string name="shortcut_spend">Записать трату</string>

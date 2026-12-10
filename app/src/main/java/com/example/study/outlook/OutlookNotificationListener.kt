@@ -15,6 +15,16 @@ class OutlookNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn ?: return
+        // Один слушатель на всё приложение: банки → бюджет, Outlook → учёба
+        if (notification.packageName in com.example.ali.budget.PaymentParser.PACKAGES) {
+            val n = notification.notification
+            if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+            val ex = n.extras ?: return
+            val t = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val body = (ex.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: ex.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+            com.example.ali.budget.BankNotifications.handle(applicationContext, notification.packageName, "$t\n$body", notification.postTime)
+            return
+        }
         if (notification.packageName != OUTLOOK_PACKAGE) return
 
         val extras = notification.notification.extras ?: return

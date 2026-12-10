@@ -55,6 +55,9 @@ data class BudgetSummary(
     val weekEnd: LocalDate,
     val weekSpent: Double,
     val weekLimit: Double,
+    /** Пополнения за неделю: прибавляются к остатку. */
+    val weekIncome: Double,
+    val poolIncome: Double,
     val weekLeft: Double,
     val daysLeftInWeek: Int,
     val perDayWeek: Double,
@@ -75,17 +78,21 @@ data class BudgetSummary(
 object BudgetMath {
     fun weekStart(day: LocalDate): LocalDate = day.minusDays((day.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
 
-    fun summarize(all: List<Expense>, c: BudgetConfig, today: LocalDate = LocalDate.now()): BudgetSummary {
+    fun summarize(everything: List<Expense>, c: BudgetConfig, today: LocalDate = LocalDate.now()): BudgetSummary {
         val ws = weekStart(today)
         val we = ws.plusDays(6)
+        val incomes = everything.filter { it.isIncome }
+        val all = everything.filter { !it.isIncome }
         val inWeek = all.filter { it.epochDay in ws.toEpochDay()..we.toEpochDay() }
         val weekSpent = inWeek.sumOf { it.amountKzt }
-        val weekLeft = c.weeklyLimit - weekSpent
+        val weekIncome = incomes.filter { it.epochDay in ws.toEpochDay()..we.toEpochDay() }.sumOf { it.amountKzt }
+        val weekLeft = c.weeklyLimit - weekSpent + weekIncome
         val daysLeftWeek = (ChronoUnit.DAYS.between(today, we) + 1).toInt().coerceAtLeast(1)
 
         val inPool = all.filter { it.epochDay >= c.poolStart.toEpochDay() && it.epochDay <= c.poolEnd.toEpochDay() }
         val poolSpent = inPool.sumOf { it.amountKzt }
-        val poolLeft = c.poolAmount - poolSpent
+        val poolIncome = incomes.filter { it.epochDay >= c.poolStart.toEpochDay() && it.epochDay <= c.poolEnd.toEpochDay() }.sumOf { it.amountKzt }
+        val poolLeft = c.poolAmount - poolSpent + poolIncome
         val daysLeftPool = (ChronoUnit.DAYS.between(today, c.poolEnd) + 1).toInt().coerceAtLeast(1)
 
         val weeks = (5 downTo 0).map { i ->
@@ -100,6 +107,8 @@ object BudgetMath {
             weekEnd = we,
             weekSpent = weekSpent,
             weekLimit = c.weeklyLimit,
+            weekIncome = weekIncome,
+            poolIncome = poolIncome,
             weekLeft = weekLeft,
             daysLeftInWeek = daysLeftWeek,
             perDayWeek = max(0.0, weekLeft) / daysLeftWeek,
