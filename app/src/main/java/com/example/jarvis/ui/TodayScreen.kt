@@ -109,7 +109,7 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
                     )
                     Text(
                         summary?.greeting ?: "Привет",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
                 }

@@ -96,12 +96,14 @@ fun JarvisRoot(vm: JarvisViewModel, tabRequest: String?, onTabHandled: () -> Uni
             }
         ) { padding ->
             val m = Modifier.padding(padding)
-            when (current) {
+            androidx.compose.animation.Crossfade(targetState = current, label = "jarvisTab") { shownTab ->
+            when (shownTab) {
                 "today" -> TodayScreen(vm, m, goTo = { current = it }, openSettings = { settingsOpen = true })
                 "routine" -> RoutineScreen(vm, m)
                 "jarvis" -> JarvisScreen(vm, m, openSettings = { settingsOpen = true })
                 "gym" -> GymScreen(vm, m)
                 else -> NotesScreen(vm, m)
+            }
             }
         }
     }

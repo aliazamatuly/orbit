@@ -1,5 +1,9 @@
 package com.example.jarvis.ui
 
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import android.Manifest
 import kotlinx.coroutines.launch
 import android.app.NotificationManager
@@ -346,35 +350,126 @@ private fun JarvisCard(s: AppSettings, vm: JarvisViewModel) {
             Switch(checked = shareNotes, onCheckedChange = { shareNotes = it; s.shareNotes = it })
         }
 
-        Text("Голос", style = MaterialTheme.typography.titleSmall)
-        Text("Скорость ${"%.2f".format(rate)}", style = MaterialTheme.typography.bodySmall)
-        Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.6f..1.6f,
-            onValueChangeFinished = { s.speechRate = rate; vm.speaker.applySettings() })
-        Text("Тон ${"%.2f".format(pitch)} (меньше = ниже голос)", style = MaterialTheme.typography.bodySmall)
-        Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.5f..1.5f,
-            onValueChangeFinished = { s.speechPitch = pitch; vm.speaker.applySettings() })
+    }
+    VoiceCard(s, vm)
+    QuietCard(s, vm)
+}
+
+@Composable
+private fun VoiceCard(s: AppSettings, vm: JarvisViewModel) {
+    val context = LocalContext.current
+    var rate by remember { mutableFloatStateOf(s.speechRate) }
+    var pitch by remember { mutableFloatStateOf(s.speechPitch) }
+    var voiceName by remember { mutableStateOf(s.voiceName) }
+    var mode by remember { mutableStateOf(s.voiceMode) }
+    var gVoice by remember { mutableStateOf(s.geminiVoice) }
+    var engine by remember { mutableStateOf(s.ttsEngine) }
+    var voices by remember { mutableStateOf(emptyList<android.speech.tts.Voice>()) }
+    var showVoices by remember { mutableStateOf(false) }
+    val sample = "Добрый день, ${s.address}. Все системы в норме."
+
+    SectionCard("Голос Jarvis", icon = Icons.Default.GraphicEq) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
-                voices = vm.speaker.russianVoices().map { it.name }
-                showVoices = !showVoices
-            }) { Text(if (voiceName.isBlank()) "Выбрать голос" else "Голос: ${voiceName.takeLast(14)}") }
-            OutlinedButton(onClick = { vm.speak("Добрый день, ${s.address}. Все системы в норме.") }) { Text("Послушать") }
+            androidx.compose.material3.FilterChip(selected = mode == "system", onClick = { mode = "system"; s.voiceMode = "system" },
+                label = { Text("Голос телефона") })
+            androidx.compose.material3.FilterChip(selected = mode == "gemini", onClick = { mode = "gemini"; s.voiceMode = "gemini" },
+                label = { Text("Голос Gemini") })
         }
-        if (showVoices) {
-            if (voices.isEmpty()) {
-                Text("Русские голоса не найдены. Установи «Синтезатор речи Google» и скачай русский голос в его настройках.",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-            voices.forEach { name ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text((if (name == voiceName) "● " else "○ ") + name, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = {
-                        voiceName = name
-                        s.voiceName = name
-                        vm.speaker.previewVoice(name, "Да, ${s.address}. Я на связи.")
-                    }) { Text("Выбрать") }
+        if (mode == "gemini") {
+            Text("Живой голос через интернет, нужен ключ Gemini. Если не ответит, скажет голосом телефона.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.example.jarvis.ai.GeminiVoice.VOICES.forEach { v ->
+                    androidx.compose.material3.FilterChip(selected = gVoice == v, onClick = { gVoice = v; s.geminiVoice = v; vm.speaker.speak(sample, force = true) },
+                        label = { Text(v) })
                 }
             }
+        } else {
+            val engines = remember { vm.speaker.engines() }
+            if (engines.size > 1) {
+                Text("Синтезатор", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    engines.forEach { (pkg, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = engine == pkg || (engine.isBlank() && pkg == vm.speaker.currentEngine()),
+                            onClick = { engine = pkg; voiceName = ""; vm.speaker.switchEngine(pkg); showVoices = false },
+                            label = { Text(label) })
+                    }
+                }
+            }
+            OutlinedButton(onClick = { voices = vm.speaker.russianVoices(); showVoices = !showVoices }) {
+                Text(if (voiceName.isBlank()) "Выбрать голос" else "Голос: ${voiceName.takeLast(18)}")
+            }
+            if (showVoices) {
+                if (voices.isEmpty()) {
+                    Text("Русских голосов нет. Установи «Синтезатор речи Google» и скачай русский голос.", style = MaterialTheme.typography.bodySmall)
+                }
+                voices.forEach { v ->
+                    val good = v.quality >= android.speech.tts.Voice.QUALITY_HIGH
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text((if (v.name == voiceName) "● " else "○ ") + v.name + (if (good) " · хороший" else "") + (if (v.isNetworkConnectionRequired) " · интернет" else ""),
+                            Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { voiceName = v.name; s.voiceName = v.name; vm.speaker.previewVoice(v.name, sample) }) { Text("Выбрать") }
+                    }
+                }
+            }
+            Text("Скорость ${"%.2f".format(rate)}", style = MaterialTheme.typography.bodySmall)
+            Slider(value = rate, onValueChange = { rate = it }, valueRange = 0.6f..1.6f,
+                onValueChangeFinished = { s.speechRate = rate; vm.speaker.applySettings() })
+            Text("Тон ${"%.2f".format(pitch)} (меньше = ниже голос)", style = MaterialTheme.typography.bodySmall)
+            Slider(value = pitch, onValueChange = { pitch = it }, valueRange = 0.5f..1.5f,
+                onValueChangeFinished = { s.speechPitch = pitch; vm.speaker.applySettings() })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.speaker.speak(sample, force = true) }) { Text("Прослушать") }
+            OutlinedButton(onClick = {
+                runCatching { context.startActivity(android.content.Intent("com.android.settings.TTS_SETTINGS").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    .onFailure {
+                        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                            android.net.Uri.parse("market://details?id=com.google.android.tts")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+            }) { Text("Ещё голоса") }
+        }
+    }
+}
+
+@Composable
+private fun QuietCard(s: AppSettings, vm: JarvisViewModel) {
+    val quiet by vm.quiet.collectAsState()
+    var inClass by remember { mutableStateOf(s.quietInClass) }
+    var whenSilent by remember { mutableStateOf(s.quietWhenSilent) }
+    var alarm by remember { mutableStateOf(s.alarmWhenSilent) }
+    SectionCard("Тихий режим") {
+        Text(if (quiet == null) "Сейчас Jarvis говорит вслух." else "Сейчас молчит: $quiet. Отвечает только текстом.",
+            style = MaterialTheme.typography.bodyMedium)
+        QuietChips(vm, quiet != null)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Молчать на парах (по расписанию)", Modifier.weight(1f))
+            Switch(checked = inClass, onCheckedChange = { inClass = it; s.quietInClass = it; vm.refresh() })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Молчать, когда телефон на беззвучном или «Не беспокоить»", Modifier.weight(1f))
+            Switch(checked = whenSilent, onCheckedChange = { whenSilent = it; s.quietWhenSilent = it; vm.refresh() })
+        }
+        Text("Будильник, если телефон на беззвучном", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            androidx.compose.material3.FilterChip(selected = alarm == "ring", onClick = { alarm = "ring"; s.alarmWhenSilent = "ring" }, label = { Text("Звонить") })
+            androidx.compose.material3.FilterChip(selected = alarm == "vibrate", onClick = { alarm = "vibrate"; s.alarmWhenSilent = "vibrate" }, label = { Text("Только вибрация") })
+        }
+        Text("«Звонить» надёжнее: будильник прозвенит, даже если звук выключен, и ты не проспишь.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Кнопки «Не говорить вслух»: 1 ч, 2 ч, 4 ч, пока не выключу. */
+@Composable
+fun QuietChips(vm: JarvisViewModel, isQuiet: Boolean) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isQuiet) {
+            androidx.compose.material3.AssistChip(onClick = { vm.setQuiet(0) }, label = { Text("Говорить снова") })
+        }
+        listOf(60 to "1 ч", 120 to "2 ч", 240 to "4 ч", -1 to "Пока не выключу").forEach { (m, l) ->
+            androidx.compose.material3.AssistChip(onClick = { vm.setQuiet(m) }, label = { Text("Тихо: $l") })
         }
     }
 }

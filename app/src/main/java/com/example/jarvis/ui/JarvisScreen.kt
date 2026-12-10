@@ -56,6 +56,7 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val chat by vm.chat.collectAsState()
+    val quiet by vm.quiet.collectAsState()
     val state by vm.coreState.collectAsState()
     val level by vm.level.collectAsState()
     val partial by vm.partial.collectAsState()
@@ -114,6 +115,21 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // Тихий режим: Jarvis отвечает только текстом
+                    var quietMenu by remember { mutableStateOf(false) }
+                    Box {
+                        androidx.compose.material3.FilterChip(
+                            selected = quiet != null,
+                            onClick = { quietMenu = true },
+                            label = { Text(if (quiet == null) "Говорит вслух" else "Тихо: $quiet") }
+                        )
+                        androidx.compose.material3.DropdownMenu(expanded = quietMenu, onDismissRequest = { quietMenu = false }) {
+                            if (quiet != null) androidx.compose.material3.DropdownMenuItem(text = { Text("Говорить снова") }, onClick = { quietMenu = false; vm.setQuiet(0) })
+                            listOf(60 to "Не говорить 1 час", 120 to "Не говорить 2 часа", 240 to "Не говорить 4 часа", -1 to "Не говорить, пока не включу").forEach { (m, l) ->
+                                androidx.compose.material3.DropdownMenuItem(text = { Text(l) }, onClick = { quietMenu = false; vm.setQuiet(m) })
+                            }
+                        }
+                    }
                 }
             }
 

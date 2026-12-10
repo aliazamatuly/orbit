@@ -87,7 +87,7 @@ class AlarmActivity : ComponentActivity() {
             }
         })
 
-        val sp = Speaker(this)
+        val sp = Speaker(this, respectQuiet = false)
         speaker = sp
         setContent {
             JarvisTheme {

@@ -129,8 +129,8 @@ fun BudgetRoot(vm: BudgetViewModel, spendRequest: Int = 0, onSpendHandled: () ->
             )
         }
     ) { padding ->
-        Box(Modifier.padding(padding)) {
-            when (tab) {
+        androidx.compose.animation.Crossfade(targetState = tab, modifier = Modifier.padding(padding), label = "budgetTab") { shownTab ->
+            when (shownTab) {
                 0 -> WeekScreen(summary, config, expenses, frequent, pending, spendRequest, onSpendHandled, vm, onAdded, onDelete)
                 1 -> HistoryScreen(expenses, config, onDelete, vm::update)
                 2 -> AnalyticsScreen(summary)

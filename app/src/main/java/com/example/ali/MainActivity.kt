@@ -116,6 +116,12 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(EXTRA_TAB)
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Вышел из приложения: Jarvis сразу замолкает (будильник работает отдельно)
+        if (!isChangingConfigurations) jarvisVm.goQuietForBackground()
+    }
+
     override fun onResume() {
         super.onResume()
         jarvisVm.refresh()

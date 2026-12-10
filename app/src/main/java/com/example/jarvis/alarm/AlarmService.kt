@@ -227,6 +227,8 @@ class AlarmService : Service() {
 
     private fun playSound(loud: Boolean) {
         val am = getSystemService(AudioManager::class.java)
+        // Телефон на беззвучном и в настройках «только вибрация»: звук не включаем
+        if (settings.alarmWhenSilent == "vibrate" && am.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         try {
             if (session.savedVolume < 0) session.savedVolume = am.getStreamVolume(AudioManager.STREAM_ALARM)
             val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM)

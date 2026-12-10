@@ -40,22 +40,23 @@ fun <T> AliSubTabs(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null
 ) {
+    val scroll = rememberScrollState()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 6.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEach { t ->
                 val on = t.key == selected
-                val bg = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
+                val bg = if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
                 val fg = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
                 Row(
                     modifier = Modifier
@@ -63,10 +64,11 @@ fun <T> AliSubTabs(
                         .background(bg)
                         .clickable { onSelect(t.key) }
                         .heightIn(min = 40.dp)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (t.icon != null) {
+                    // Иконка только у выбранной вкладки: ряд короче и спокойнее
+                    if (t.icon != null && on) {
                         Icon(t.icon, contentDescription = null, tint = if (on) MaterialTheme.colorScheme.primary else fg, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                     }

@@ -2,6 +2,8 @@ package com.example.ali.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -89,10 +91,13 @@ fun AliRoot(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
         ) {
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            val imeOpen = androidx.compose.foundation.layout.WindowInsets.isImeVisible
             Scaffold(
                 containerColor = Color.Transparent,
                 bottomBar = {
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    // Пока открыта клавиатура, нижняя панель не нужна: всё место под ввод
+                    if (!imeOpen) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                         sections.forEach { s ->
                             val selected = s.key == current
                             NavigationBarItem(
@@ -119,8 +124,16 @@ fun AliRoot(
                         .consumeWindowInsets(padding)
                 ) {
                     CompositionLocalProvider(LocalSectionNav provides { key -> current = key }) {
-                        holder.SaveableStateProvider(current) {
-                            when (current) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = current,
+                            transitionSpec = {
+                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)) togetherWith
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                            },
+                            label = "section"
+                        ) { shown ->
+                        holder.SaveableStateProvider(shown) {
+                            when (shown) {
                                 "study" -> StudyApp(viewModel = studyVm)
                                 "food" -> CalorieApp(
                                     vm = foodVm,
@@ -138,6 +151,7 @@ fun AliRoot(
                                     JarvisRoot(vm = jarvisVm, tabRequest = jarvisTabRequest, onTabHandled = onJarvisTabHandled)
                                 }
                             }
+                        }
                         }
                     }
                 }

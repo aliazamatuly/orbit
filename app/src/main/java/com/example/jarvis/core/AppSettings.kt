@@ -113,6 +113,42 @@ class AppSettings(context: Context) {
     /** Как Jarvis обращается: «сэр» по умолчанию. */
     val address: String get() = userName.ifBlank { "сэр" }
 
+    /** Синтезатор речи (пакет), пусто = системный по умолчанию. */
+    var ttsEngine: String
+        get() = p.getString("ttsEngine", "").orEmpty()
+        set(v) = p.edit().putString("ttsEngine", v).apply()
+
+    /** "system" или "gemini" (голос Gemini через интернет, при ошибке системный). */
+    var voiceMode: String
+        get() = p.getString("voiceMode", "system") ?: "system"
+        set(v) = p.edit().putString("voiceMode", v).apply()
+
+    var geminiVoice: String
+        get() = p.getString("geminiVoice", "Charon") ?: "Charon"
+        set(v) = p.edit().putString("geminiVoice", v).apply()
+
+    var geminiTtsModel: String
+        get() = p.getString("geminiTtsModel", "gemini-3.8-flash-tts") ?: "gemini-3.8-flash-tts"
+        set(v) = p.edit().putString("geminiTtsModel", v.trim()).apply()
+
+    /** Тихий режим вручную: 0 = выключен, -1 = пока не выключу, иначе до этого времени (мс). */
+    var quietUntil: Long
+        get() = p.getLong("quietUntil", 0L)
+        set(v) = p.edit().putLong("quietUntil", v).apply()
+
+    var quietInClass: Boolean
+        get() = p.getBoolean("quietInClass", true)
+        set(v) = p.edit().putBoolean("quietInClass", v).apply()
+
+    var quietWhenSilent: Boolean
+        get() = p.getBoolean("quietWhenSilent", true)
+        set(v) = p.edit().putBoolean("quietWhenSilent", v).apply()
+
+    /** Будильник, если телефон на беззвучном: "ring" (звонить) или "vibrate". */
+    var alarmWhenSilent: String
+        get() = p.getString("alarmWhenSilent", "ring") ?: "ring"
+        set(v) = p.edit().putString("alarmWhenSilent", v).apply()
+
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)
         set(v) = p.edit().putBoolean("seeded", v).apply()

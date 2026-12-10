@@ -68,13 +68,29 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val summary = MutableStateFlow<MorningSummary?>(null)
     val hub = MutableStateFlow<com.example.ali.hub.HubSnapshot?>(null)
 
+    /** Почему Jarvis сейчас молчит (null = говорит вслух). */
+    val quiet = MutableStateFlow<String?>(null)
+
     fun refresh() {
         today.value = LocalDate.now().toEpochDay()
         io {
             hub.value = runCatching { com.example.ali.hub.Hub.snapshot(ctx) }.getOrNull()
             summary.value = SummaryBuilder.build(ctx)
             hasKey.value = SecretStore(ctx).hasGeminiKey()
+            com.example.jarvis.core.QuietMode.updateClasses(ctx)
+            quiet.value = com.example.jarvis.core.QuietMode.reason(ctx)
         }
+    }
+    fun setQuiet(minutes: Int) {
+        com.example.jarvis.core.QuietMode.set(ctx, minutes)
+        if (minutes != 0) speaker.stop()
+        quiet.value = com.example.jarvis.core.QuietMode.reason(ctx)
+    }
+
+    /** Приложение ушло в фон: замолчать и перестать слушать. */
+    fun goQuietForBackground() {
+        speaker.stop()
+        if (coreState.value == CoreState.LISTENING) stopListening()
     }
 
     // ---------- Напоминания ----------
