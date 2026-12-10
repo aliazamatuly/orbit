@@ -44,6 +44,22 @@ sealed class JarvisAction {
             }
     }
 
+    data class Income(val amount: Double, val currency: String, val note: String) : JarvisAction() {
+        override val label: String
+            get() {
+                val a = if (amount % 1.0 == 0.0) amount.toLong().toString() else "%.2f".format(java.util.Locale.US, amount).trimEnd('0').trimEnd('.')
+                return "Пополнение: +$a ${if (currency == "KZT") "₸" else "RM"}" + if (note.isNotBlank()) " · $note" else ""
+            }
+    }
+
+    data class Memory(val text: String) : JarvisAction() {
+        override val label get() = "Запомнить: $text"
+    }
+
+    data class Food(val name: String, val kcal: Int, val protein: Double, val fat: Double, val carbs: Double) : JarvisAction() {
+        override val label get() = "Еда: $name · $kcal ккал, Б ${protein.toInt()} / Ж ${fat.toInt()} / У ${carbs.toInt()}"
+    }
+
     data class Timer(val minutes: Int) : JarvisAction() {
         override val label get() = "Учебный таймер на $minutes мин"
     }
@@ -82,6 +98,24 @@ object ReplyParser {
                     val cat = a.optString("category").trim().ifBlank { com.example.ali.budget.Category.guess(note).key }
                     JarvisAction.Expense(amount, cur, com.example.ali.budget.Category.of(cat).key, note)
                 }
+            }
+            "income" -> {
+                val amount = a.optDouble("amount", Double.NaN)
+                if (amount.isNaN() || amount <= 0 || amount > 50_000_000) null else {
+                    val cur = a.optString("currency").uppercase().let { if (it == "KZT" || it == "₸" || it == "ТЕНГЕ") "KZT" else "MYR" }
+                    JarvisAction.Income(amount, cur, a.optString("note").trim())
+                }
+            }
+            "memory" -> a.optString("text").trim().takeIf { it.isNotEmpty() }?.let { JarvisAction.Memory(it.take(300)) }
+            "food" -> {
+                val name = a.optString("name").trim()
+                val kcal = a.optInt("kcal", -1)
+                if (name.isEmpty() || kcal !in 1..5000) null else JarvisAction.Food(
+                    name.take(80), kcal,
+                    a.optDouble("protein", 0.0).coerceIn(0.0, 400.0),
+                    a.optDouble("fat", 0.0).coerceIn(0.0, 400.0),
+                    a.optDouble("carbs", 0.0).coerceIn(0.0, 800.0)
+                )
             }
             "reminder" -> {
                 val m = timeRe.find(a.optString("time").trim())

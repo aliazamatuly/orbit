@@ -83,6 +83,7 @@ fun SettingsScreen(vm: JarvisViewModel, modifier: Modifier) {
         item { PhoneSetupCard(context, tick) }
         item { AlarmSettingsCard(settings, vm) }
         item { SmsCard(settings, tick) }
+        item { MemoryCard(vm) }
         item { BackupCard() }
         item {
             SectionCard("Обо мне") {
@@ -107,6 +108,26 @@ fun SettingsScreen(vm: JarvisViewModel, modifier: Modifier) {
                         "Будильник, напоминания и зал работают без интернета.",
                     style = MaterialTheme.typography.bodySmall
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryCard(vm: JarvisViewModel) {
+    val facts by vm.memory.collectAsState()
+    SectionCard("Что Jarvis помнит") {
+        if (facts.isEmpty()) {
+            Text(
+                "Пока ничего. Скажи или напиши «Запомни, что …», и Jarvis будет это учитывать.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        facts.forEach { f ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(f, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { vm.forget(f) }) { Text("Забыть") }
             }
         }
     }

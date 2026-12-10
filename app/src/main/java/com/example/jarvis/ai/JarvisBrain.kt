@@ -47,6 +47,7 @@ object JarvisBrain {
 
 Что известно о пользователе:
 ${userContext(context, s)}
+${com.example.jarvis.core.JarvisMemory(context).all().let { m -> if (m.isEmpty()) "" else "Пользователь просил запомнить:\n" + m.joinToString("\n") { "- $it" } }}
 
 Ты можешь предложить ОДНО действие. Приложение покажет кнопку подтверждения, сам ты ничего не выполняешь. Предлагай действие, только если пользователь просит об этом или оно явно поможет.
 Отвечай всегда строго JSON без пояснений:
@@ -58,6 +59,9 @@ ${userContext(context, s)}
 {"type":"focus","title":"..."}  (сделать главным делом дня)
 {"type":"timer","minutes":25}  (учебный таймер)
 {"type":"expense","amount":3.8,"currency":"MYR","category":"laundry","note":"стирка"}  (записать трату в бюджет; currency "MYR" для ринггитов или "KZT" для тенге; если валюта не названа, считай ринггиты; category одна из shop, food, laundry, transport, clothes, transfer, other)
+{"type":"income","amount":50000,"currency":"KZT","note":"от мамы"}  (пополнение бюджета: деньги пришли)
+{"type":"memory","text":"..."}  (запомнить факт о пользователе, когда он говорит «запомни …»; коротко, от третьего лица)
+{"type":"food","name":"шаурма куриная","kcal":650,"protein":30,"fat":28,"carbs":65}  (записать съеденное в «Еду», когда пользователь говорит «съел …» или «выпил …»; оцени калории и БЖУ на обычную порцию сам, в say назови оценку)
 Если пользователь спрашивает про деньги, еду или учёбу, отвечай по данным выше, называй конкретные цифры.
 Если предлагаешь действие, в say коротко скажи, что сделаешь, и спроси «Подтверждаете?».
 """.trim()
@@ -180,6 +184,39 @@ ${userContext(context, s)}
                 com.example.ali.budget.BudgetWidget.refresh(context)
                 val s = app.budget.summary()
                 "Записал. На неделю осталось ${com.example.ali.budget.BudgetMath.kztSigned(s.weekLeft)}, $address."
+            }
+            is JarvisAction.Income -> {
+                val app = context.applicationContext as com.example.ali.AliApp
+                app.budget.add(
+                    action.amount, action.currency, com.example.ali.budget.Category.OTHER, action.note,
+                    source = "jarvis", isIncome = true
+                )
+                com.example.ali.budget.BudgetWidget.refresh(context)
+                val s = app.budget.summary()
+                "Записал пополнение. На неделю теперь ${com.example.ali.budget.BudgetMath.kztSigned(s.weekLeft)}, $address."
+            }
+            is JarvisAction.Memory -> {
+                com.example.jarvis.core.JarvisMemory(context).add(action.text)
+                "Запомнил, $address."
+            }
+            is JarvisAction.Food -> {
+                val app = context.applicationContext as com.example.ali.AliApp
+                app.caloriesContainer.repository.addFood(
+                    com.example.calories.data.FoodEntry(
+                        day = LocalDate.now().toEpochDay(),
+                        createdAt = System.currentTimeMillis(),
+                        name = action.name,
+                        grams = null,
+                        kcal = action.kcal,
+                        protein = action.protein,
+                        fat = action.fat,
+                        carbs = action.carbs,
+                        note = "через Jarvis"
+                    )
+                )
+                com.example.calories.widget.CaloriesWidgetUpdater.refreshAll(context)
+                val h = com.example.ali.hub.Hub.snapshot(context)
+                "Записал. Сегодня осталось ${h.kcalLeft} ккал, $address."
             }
             is JarvisAction.Timer -> {
                 ReminderReceiver.startFocus(context, 0L, "Учебный блок", action.minutes)

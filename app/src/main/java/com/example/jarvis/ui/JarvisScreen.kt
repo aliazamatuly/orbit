@@ -5,6 +5,12 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +53,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val chat by vm.chat.collectAsState()
     val state by vm.coreState.collectAsState()
     val level by vm.level.collectAsState()
@@ -55,6 +63,10 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
     val hasKey by vm.hasKey.collectAsState()
     val listenRequest by vm.listenRequest.collectAsState()
     var input by rememberSaveable { mutableStateOf("") }
+    val draft by vm.draft.collectAsState()
+    LaunchedEffect(draft) {
+        draft?.let { input = it; vm.draft.value = null }
+    }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) vm.listen()
@@ -81,7 +93,7 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
         if (chat.isNotEmpty()) listState.animateScrollToItem(chat.size)
     }
 
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().imePadding()) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             state = listState,
@@ -90,10 +102,10 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
         ) {
             item {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    JarvisCore(state, level, size = 220.dp, onClick = { talk() })
+                    JarvisCore(state, level, size = if (chat.isEmpty()) 160.dp else 96.dp, onClick = { talk() })
                     Text(
                         when (state) {
-                            CoreState.IDLE -> "Нажмите на ядро и говорите"
+                            CoreState.IDLE -> "Нажми на круг и говори или напиши ниже"
                             CoreState.LISTENING -> partial.ifBlank { "Слушаю…" }
                             CoreState.THINKING -> "Думаю…"
                             CoreState.SPEAKING -> "Говорю… (нажмите, чтобы остановить)"
@@ -114,20 +126,16 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
                 }
             }
 
-            if (chat.isEmpty() && hasKey) {
-                item {
-                    Text(
-                        "Например: «Что у меня сегодня?», «Запиши тренировку: жим 60 на 8», " +
-                            "«Напомни в 8 вечера купить молоко», «С чего начать эссе?»",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+            items(chat) { line ->
+                Bubble(
+                    line,
+                    onCopy = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(line.text))
+                        android.widget.Toast.makeText(context, "Скопировано", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    onEdit = if (line.fromUser) ({ input = line.text }) else null
+                )
             }
-
-            items(chat) { line -> Bubble(line) }
 
             pending?.let { a ->
                 item {
@@ -142,37 +150,69 @@ fun JarvisScreen(vm: JarvisViewModel, modifier: Modifier, openSettings: () -> Un
             }
         }
 
+        // Быстрые вопросы над полем ввода
+        if (input.isBlank() && hasKey) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("Что у меня сегодня?", "Сколько осталось денег?", "Запиши трату", "Что поесть?", "Запомни: ").forEach { q ->
+                    androidx.compose.material3.SuggestionChip(
+                        onClick = { if (q.endsWith(" ") || q == "Запиши трату") input = if (q == "Запиши трату") "Запиши трату " else q else vm.send(q) },
+                        label = { Text(q.trim()) }
+                    )
+                }
+            }
+        }
+        var confirmClear by rememberSaveable { mutableStateOf(false) }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (chat.isNotEmpty()) {
-                IconButton(onClick = { vm.clearChat() }) { Icon(Icons.Default.DeleteSweep, "Очистить") }
+            if (chat.isNotEmpty() && input.isBlank()) {
+                IconButton(onClick = { confirmClear = true }) { Icon(Icons.Default.DeleteSweep, "Очистить чат") }
             }
             OutlinedTextField(
                 value = input, onValueChange = { input = it },
                 placeholder = { Text("Написать Jarvis") },
-                maxLines = 4,
+                maxLines = 5,
+                shape = RoundedCornerShape(24.dp),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences
+                ),
                 modifier = Modifier.weight(1f)
             )
             if (input.isBlank()) {
                 IconButton(onClick = { talk() }) { Icon(Icons.Default.Mic, "Говорить", tint = MaterialTheme.colorScheme.primary) }
             } else {
-                IconButton(onClick = { vm.send(input); input = "" }) {
+                IconButton(onClick = { vm.send(input); input = ""; keyboard?.hide() }) {
                     Icon(Icons.AutoMirrored.Filled.Send, "Отправить", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
+        if (confirmClear) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { confirmClear = false },
+                title = { Text("Очистить чат?") },
+                text = { Text("Все сообщения с Jarvis удалятся.") },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = { vm.clearChat(); confirmClear = false }) { Text("Очистить") } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+            )
+        }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun Bubble(line: JarvisViewModel.ChatLine) {
+private fun Bubble(line: JarvisViewModel.ChatLine, onCopy: () -> Unit, onEdit: (() -> Unit)?) {
     val mine = line.fromUser
+    var menu by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         Column(
             Modifier
-                .widthIn(max = 300.dp)
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .combinedClickable(onClick = {}, onLongClick = { menu = true })
                 .background(
                     when {
                         line.isError -> MaterialTheme.colorScheme.error.copy(alpha = 0.15f)
@@ -187,10 +227,16 @@ private fun Bubble(line: JarvisViewModel.ChatLine) {
                 .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             if (!mine) {
-                Text("JARVIS", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp,
-                    color = if (line.isError) MaterialTheme.colorScheme.error else Cyan)
+                Text("Jarvis", style = MaterialTheme.typography.labelMedium,
+                    color = if (line.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             }
             Text(line.text, style = MaterialTheme.typography.bodyLarge)
+        }
+        androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("Копировать") }, onClick = { menu = false; onCopy() })
+            if (onEdit != null) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Изменить") }, onClick = { menu = false; onEdit() })
+            }
         }
     }
 }

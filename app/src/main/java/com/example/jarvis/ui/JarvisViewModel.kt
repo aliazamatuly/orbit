@@ -167,7 +167,17 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Разговор с Jarvis ----------
     data class ChatLine(val fromUser: Boolean, val text: String, val isError: Boolean = false)
 
-    val chat = MutableStateFlow<List<ChatLine>>(emptyList())
+    val chat = MutableStateFlow(ChatStore.load(app))
+    /** Текст, который надо положить в поле ввода (из «Изменить» или «Поделиться»). */
+    val draft = MutableStateFlow<String?>(null)
+    /** Последнее сообщение было голосом: тогда отвечаем вслух. */
+    private var lastByVoice = false
+    val memory = MutableStateFlow(com.example.jarvis.core.JarvisMemory(app).all())
+
+    fun forget(fact: String) {
+        com.example.jarvis.core.JarvisMemory(ctx).remove(fact)
+        memory.value = com.example.jarvis.core.JarvisMemory(ctx).all()
+    }
     val pendingAction = MutableStateFlow<JarvisAction?>(null)
     val coreState = MutableStateFlow(CoreState.IDLE)
     val partial = MutableStateFlow("")
@@ -195,7 +205,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             partial.value = ""
             level.value = 0f
             coreState.value = CoreState.IDLE
-            send(text)
+            send(text, byVoice = true)
         },
         onError = { msg ->
             partial.value = ""
@@ -211,7 +221,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun add(line: ChatLine) {
-        chat.value = (chat.value + line).takeLast(60)
+        chat.value = (chat.value + line).takeLast(100)
+        val snapshot = chat.value
+        viewModelScope.launch(Dispatchers.IO) { ChatStore.save(ctx, snapshot) }
     }
 
     fun listen() {
@@ -234,9 +246,10 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     fun speak(text: String) = speaker.speak(text)
 
-    fun send(text: String) {
+    fun send(text: String, byVoice: Boolean = false) {
         val t = text.trim()
         if (t.isEmpty()) return
+        lastByVoice = byVoice
         add(ChatLine(true, t))
 
         // Ответ «да» или «нет» на предложенное действие
@@ -269,6 +282,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun reply(text: String, isError: Boolean = false) {
         add(ChatLine(false, text, isError))
+        // На напечатанное отвечаем текстом, на голос голосом
+        if (!lastByVoice) return
         speaker.speak(text) {
             // Режим разговора: после ответа сразу снова слушаем
             if (!isError && settings.conversationMode && coreState.value == CoreState.IDLE) listen()
@@ -283,19 +298,21 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { JarvisBrain.execute(ctx, a) }.getOrElse { "Не получилось: ${it.message}" }
             }
             refresh()
+            memory.value = com.example.jarvis.core.JarvisMemory(ctx).all()
             add(ChatLine(false, msg))
-            speaker.speak(msg)
+            if (lastByVoice) speaker.speak(msg)
         }
     }
 
     fun cancelAction() {
         pendingAction.value = null
         add(ChatLine(false, "Хорошо, отменил."))
-        speaker.speak("Хорошо, отменил.")
+        if (lastByVoice) speaker.speak("Хорошо, отменил.")
     }
 
     fun clearChat() {
         chat.value = emptyList()
+        viewModelScope.launch(Dispatchers.IO) { ChatStore.save(ctx, emptyList()) }
         pendingAction.value = null
     }
 
@@ -303,5 +320,28 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         voice.stop()
         speaker.shutdown()
         super.onCleared()
+    }
+}
+
+/** Последние 100 сообщений чата лежат в файле на телефоне, чтобы не пропадали. */
+internal object ChatStore {
+    private fun file(c: android.content.Context) = java.io.File(c.filesDir, "jarvis_chat.json")
+
+    fun load(c: android.content.Context): List<JarvisViewModel.ChatLine> = runCatching {
+        val arr = org.json.JSONArray(file(c).readText())
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            JarvisViewModel.ChatLine(o.getBoolean("u"), o.getString("t"), o.optBoolean("e", false))
+        }
+    }.getOrDefault(emptyList())
+
+    fun save(c: android.content.Context, list: List<JarvisViewModel.ChatLine>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            list.takeLast(100).forEach { arr.put(org.json.JSONObject().put("u", it.fromUser).put("t", it.text).put("e", it.isError)) }
+            val tmp = java.io.File(c.filesDir, "jarvis_chat.json.tmp")
+            tmp.writeText(arr.toString())
+            tmp.renameTo(file(c))
+        }
     }
 }

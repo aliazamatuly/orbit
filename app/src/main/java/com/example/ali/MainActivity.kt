@@ -83,6 +83,18 @@ class MainActivity : ComponentActivity() {
             jarvisTabRequest = it
         }
         when (intent.action) {
+            Intent.ACTION_SEND -> {
+                // «Поделиться» из другого приложения: текст попадает в поле ввода Jarvis
+                val text = listOfNotNull(
+                    intent.getStringExtra(Intent.EXTRA_SUBJECT),
+                    intent.getStringExtra(Intent.EXTRA_TEXT)
+                ).joinToString("\n").trim()
+                if (text.isNotEmpty()) {
+                    sectionRequest = SECTION_JARVIS
+                    jarvisTabRequest = "jarvis"
+                    jarvisVm.draft.value = text.take(4000)
+                }
+            }
             ACTION_LISTEN -> {
                 sectionRequest = SECTION_JARVIS
                 jarvisTabRequest = "jarvis"
