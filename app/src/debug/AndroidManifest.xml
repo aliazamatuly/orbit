@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Только отладочная сборка: будильник по команде с компьютера (adb). Разрешение DUMP есть только у adb. -->
+        <receiver
+            android:name="com.example.ali.debug.DebugAlarmReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.example.ali.DEBUG_WAKE_AT" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
