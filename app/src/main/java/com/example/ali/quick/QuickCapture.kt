@@ -52,6 +52,9 @@ object QuickCapture {
     /** Строка, которую не поняли: её подхватывает чат Jarvis. */
     val toJarvis = MutableStateFlow<String?>(null)
 
+    /** Растёт после каждой записи или отмены: карточка «Коротко» обновляется сразу. */
+    val changed = MutableStateFlow(0)
+
     private fun money(amount: Double, cur: String): String {
         val a = if (amount % 1.0 == 0.0) amount.toLong().toString() else "%.2f".format(java.util.Locale.US, amount).trimEnd('0').trimEnd('.')
         return if (cur == "KZT") "$a ₸" else "$a RM"
@@ -139,6 +142,7 @@ fun QuickCaptureBar(modifier: Modifier = Modifier, hint: String = "Быстро:
         }
         scope.launch {
             done = runCatching { QuickCapture.save(context, item) }.getOrElse { QuickCapture.Done("Не получилось записать", null) }
+            QuickCapture.changed.value++
             shownAt = System.currentTimeMillis()
         }
     }
@@ -176,6 +180,7 @@ fun QuickCaptureBar(modifier: Modifier = Modifier, hint: String = "Быстро:
                     TextButton(onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) { d.undo.invoke() }
+                            QuickCapture.changed.value++
                             done = null
                         }
                     }) { Text("Отменить") }

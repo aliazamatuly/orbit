@@ -67,6 +67,9 @@ fun JarvisRoot(vm: JarvisViewModel, tabRequest: String?, onTabHandled: () -> Uni
         }
         if (tabRequest != null) onTabHandled()
     }
+    val quickChanged by com.example.ali.quick.QuickCapture.changed.collectAsState()
+    LaunchedEffect(quickChanged) { if (quickChanged > 0) vm.refresh() }
+
     // Быстрая строка не поняла фразу: открываем чат и спрашиваем Jarvis
     val quickAsk by com.example.ali.quick.QuickCapture.toJarvis.collectAsState()
     LaunchedEffect(quickAsk) {
