@@ -90,6 +90,8 @@ fun SettingsScreen(vm: JarvisViewModel, modifier: Modifier) {
         item { AlarmSettingsCard(settings, vm) }
         item { SmsCard(settings, tick) }
         item { MemoryCard(vm) }
+        item { com.example.ali.todo.WhatToDoSettingsCard() }
+        item { com.example.ali.digest.DigestSettingsCard() }
         item { BackupCard() }
         item {
             SectionCard("Обо мне") {
@@ -111,7 +113,7 @@ fun SettingsScreen(vm: JarvisViewModel, modifier: Modifier) {
                     "Все данные хранятся только на телефоне. В интернет уходит только разговор с Jarvis: " +
                         "твоя фраза и короткая сводка (пары, дедлайны, напоминания, последние тренировки" +
                         (if (settings.shareNotes) " и последние заметки" else "") + ") отправляются в Google Gemini. " +
-                        "Будильник, напоминания и зал работают без интернета.",
+                        "Для дайджеста уходят только темы новостей. Будильник, напоминания и зал работают без интернета.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }

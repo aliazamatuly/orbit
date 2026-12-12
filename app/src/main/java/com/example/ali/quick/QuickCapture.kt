@@ -132,9 +132,14 @@ fun QuickCaptureBar(modifier: Modifier = Modifier, hint: String = "Быстро:
     fun submit() {
         val t = text.trim()
         if (t.isEmpty()) return
-        val item = QuickParser.parse(t)
         text = ""
         keyboard?.hide()
+        if (com.example.ali.todo.TaskPicker.isTrigger(t)) {
+            com.example.ali.todo.WhatToDo.open.value = true
+            nav("jarvis")
+            return
+        }
+        val item = QuickParser.parse(t)
         if (item == null) {
             QuickCapture.toJarvis.value = t
             nav("jarvis")

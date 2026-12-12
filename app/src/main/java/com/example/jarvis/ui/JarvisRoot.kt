@@ -79,6 +79,11 @@ fun JarvisRoot(vm: JarvisViewModel, tabRequest: String?, onTabHandled: () -> Uni
         current = "jarvis"
         vm.send(t)
     }
+    // «Мне скучно», «что поделать»: открываем главный экран с одним делом
+    val todoAsk by com.example.ali.todo.WhatToDo.open.collectAsState()
+    LaunchedEffect(todoAsk) {
+        if (todoAsk) { settingsOpen = false; current = "today" }
+    }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
 
     // Фон и нижнюю панель рисует общий каркас ALI, здесь только внутренние вкладки Jarvis

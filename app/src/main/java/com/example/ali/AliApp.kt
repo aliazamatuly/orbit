@@ -62,6 +62,7 @@ class AliApp : Application() {
 
         // Резервная копия раз в день и «Итоги недели» по воскресеньям
         com.example.ali.backup.AliBackup.schedule(this)
+        com.example.ali.digest.Digest.schedule(this)
         com.example.ali.report.WeeklyReport.schedule(this)
     }
 

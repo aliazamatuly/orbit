@@ -26,7 +26,7 @@ object AliBackup {
     /** Обычные настройки. Файлы с ключами (…encrypted…, …secret…) сюда не попадают никогда. */
     private val PREFS = listOf(
         "settings", "nag", "alarm_stats", "alarm_session", "daylog",
-        "calories_settings", "budget_settings", "study_prefs"
+        "calories_settings", "budget_settings", "study_prefs", "orbit_digest", "orbit_todo"
     )
 
     fun schedule(context: Context) {

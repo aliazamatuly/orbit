@@ -278,6 +278,18 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         lastByVoice = byVoice
         add(ChatLine(true, t))
 
+        // «Мне скучно», «что поделать»: одно дело без Gemini, кнопки на главном
+        if (com.example.ali.todo.TaskPicker.isTrigger(t)) {
+            pendingAction.value = null
+            viewModelScope.launch {
+                val first = withContext(Dispatchers.IO) { com.example.ali.todo.WhatToDo.queue(ctx, emptySet()).firstOrNull() }
+                reply(first?.let { "Давайте одно небольшое дело: ${it.title}, около ${it.minutes} минут. Кнопки на главном экране." }
+                    ?: "Список дел пуст. Добавьте дела в настройках.")
+                com.example.ali.todo.WhatToDo.open.value = true
+            }
+            return
+        }
+
         // Ответ «да» или «нет» на предложенное действие
         val pending = pendingAction.value
         if (pending != null) {

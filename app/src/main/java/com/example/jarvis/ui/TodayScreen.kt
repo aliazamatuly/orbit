@@ -102,6 +102,8 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
     val gymDay = todayRem.any { it.kind == ReminderType.GYM }
     val trainedToday = recent.any { it.epochDay == today.toEpochDay() }
     val log = remember(tick) { DayLog(context) }
+    var digestOpen by rememberSaveable { mutableStateOf(false) }
+    if (digestOpen) com.example.ali.digest.DigestFullScreen(onClose = { digestOpen = false })
 
     LazyColumn(
         modifier.fillMaxSize(),
@@ -128,6 +130,9 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
         // Быстрая запись одной строкой, без интернета
         item { com.example.ali.quick.QuickCaptureBar() }
 
+        // Одно небольшое дело вместо ленты
+        item { com.example.ali.todo.WhatToDoCard(goTo = goTo, openDigest = { digestOpen = true }) }
+
         // Ключ Gemini один раз на всё приложение
         if (!hasKey) {
             item { GeminiKeyCard(onSave = vm::saveGeminiKey) }
@@ -137,6 +142,9 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
         hub?.let { h ->
             item { HubCard(h) }
         }
+
+        // Короткие новости по интересам, раз в день
+        item { com.example.ali.digest.DigestCard(openFull = { digestOpen = true }) }
 
         // Главная карточка: ядро Jarvis + будильник
         item {

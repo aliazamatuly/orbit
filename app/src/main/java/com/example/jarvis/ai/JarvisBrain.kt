@@ -47,6 +47,7 @@ object JarvisBrain {
 
 Что известно о пользователе:
 ${userContext(context, s)}
+${com.example.ali.digest.Digest.contextLines(context)}
 ${com.example.jarvis.core.JarvisMemory(context).all().let { m -> if (m.isEmpty()) "" else "Пользователь просил запомнить:\n" + m.joinToString("\n") { "- $it" } }}
 
 Ты можешь предложить ОДНО действие. Приложение покажет кнопку подтверждения, сам ты ничего не выполняешь. Предлагай действие, только если пользователь просит об этом или оно явно поможет.
