@@ -299,7 +299,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     private fun reply(text: String, isError: Boolean = false) {
         add(ChatLine(false, text, isError))
         // На напечатанное отвечаем текстом, на голос голосом
-        if (!lastByVoice) return
+        if (!lastByVoice || !settings.speakReplies) return
         speaker.speak(text) {
             // Режим разговора: после ответа сразу снова слушаем
             if (!isError && settings.conversationMode && coreState.value == CoreState.IDLE) listen()

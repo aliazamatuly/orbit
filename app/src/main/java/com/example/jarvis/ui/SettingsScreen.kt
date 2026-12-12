@@ -367,8 +367,17 @@ private fun VoiceCard(s: AppSettings, vm: JarvisViewModel) {
     var voices by remember { mutableStateOf(emptyList<android.speech.tts.Voice>()) }
     var showVoices by remember { mutableStateOf(false) }
     val sample = "Добрый день, ${s.address}. Все системы в норме."
+    var speakReplies by remember { mutableStateOf(s.speakReplies) }
 
     SectionCard("Голос Jarvis", icon = Icons.Default.GraphicEq) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Озвучивать ответы")
+                Text("Только когда спрашиваешь голосом. На текст отвечает текстом.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(checked = speakReplies, onCheckedChange = { speakReplies = it; s.speakReplies = it })
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             androidx.compose.material3.FilterChip(selected = mode == "system", onClick = { mode = "system"; s.voiceMode = "system" },
                 label = { Text("Голос телефона") })

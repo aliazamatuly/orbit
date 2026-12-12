@@ -131,6 +131,11 @@ class AppSettings(context: Context) {
         get() = p.getString("geminiTtsModel", "gemini-3.8-flash-tts") ?: "gemini-3.8-flash-tts"
         set(v) = p.edit().putString("geminiTtsModel", v.trim()).apply()
 
+    /** Отвечать вслух, когда спрашиваю голосом. На напечатанное Jarvis всегда отвечает текстом. */
+    var speakReplies: Boolean
+        get() = p.getBoolean("speakReplies", true)
+        set(v) = p.edit().putBoolean("speakReplies", v).apply()
+
     /** Тихий режим вручную: 0 = выключен, -1 = пока не выключу, иначе до этого времени (мс). */
     var quietUntil: Long
         get() = p.getLong("quietUntil", 0L)

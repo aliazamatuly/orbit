@@ -100,19 +100,26 @@ data class StudyUiState(
         nowEpochMs = nowEpochMs
     )
 
+    /** Срок уже прошёл, а не сдано. Самые свежие сверху. */
+    val overdueDeadlines: List<DeadlineEntity>
+        get() = deadlines
+            .filter { d -> d.status != TaskStatus.DONE && d.dueAtEpochMs < nowEpochMs }
+            .sortedByDescending { it.dueAtEpochMs }
+
+    /** Срок в ближайшие 48 часов (просроченные сюда не входят). */
     val urgentDeadlines: List<DeadlineEntity>
         get() {
             val horizon48h = nowEpochMs + 48L * 3600_000L
             return deadlines
-                .filter { d -> d.status != TaskStatus.DONE && d.dueAtEpochMs <= horizon48h }
+                .filter { d -> d.status != TaskStatus.DONE && d.dueAtEpochMs in nowEpochMs..horizon48h }
                 .sortedWith(compareBy<DeadlineEntity> { it.dueAtEpochMs }.thenByDescending { it.importance })
         }
 
     val upcomingDeadlines: List<DeadlineEntity>
         get() {
-            val urgentIds = urgentDeadlines.map { it.id }.toSet()
+            val horizon48h = nowEpochMs + 48L * 3600_000L
             return deadlines
-                .filter { d -> d.status != TaskStatus.DONE && d.id !in urgentIds }
+                .filter { d -> d.status != TaskStatus.DONE && d.dueAtEpochMs > horizon48h }
                 .sortedWith(compareByDescending<DeadlineEntity> { it.importance }.thenBy { it.dueAtEpochMs })
         }
 

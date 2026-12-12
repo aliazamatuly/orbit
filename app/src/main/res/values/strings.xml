@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ALI</string>
+    <string name="app_name">Orbit</string>
     <string name="study_widget_description">Ближайшие дедлайны</string>
     <string name="calories_widget_description">Сколько осталось ккал и белка, кнопка камеры и воды</string>
     <string name="budget_widget_description">Сколько осталось на неделю и на месяц, кнопки «Трата» и «Пополнение»</string>

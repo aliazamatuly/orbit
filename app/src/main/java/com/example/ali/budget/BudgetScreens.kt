@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.example.ali.budget
 
 import androidx.compose.foundation.background
@@ -160,12 +162,14 @@ private fun WeekScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { com.example.ali.quick.QuickCaptureBar(hint = "Быстро: -18 обед, +50000") }
         item { HeroCard(s, c) }
         if (pending.isNotEmpty()) {
             item { PendingCard(pending, vm) }
         }
         item { QuickAdd(c, frequent, spendRequest, onSpendHandled, vm, onAdded) }
         item { PoolCard(s, c) }
+        item { RateRow(c, vm) }
         item {
             Text(
                 "На этой неделе",
@@ -309,8 +313,8 @@ private fun QuickAdd(
                     style = MaterialTheme.typography.bodySmall
                 )
             }
-            if (!income) Row(
-                Modifier.horizontalScroll(rememberScrollState()),
+            // Категории переносятся на новую строку, подписи не обрезаются
+            if (!income) androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Category.entries.forEach { cat ->
@@ -339,16 +343,15 @@ private fun QuickAdd(
             }
             if (frequent.isNotEmpty() && !income) {
                 Text("Частые, в одно касание:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                androidx.compose.foundation.layout.FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     frequent.forEach { f ->
                         OutlinedButton(onClick = { vm.repeat(f, onAdded) }) {
                             Text(
-                                "${f.note} · ${originalText(f)}",
+                                "${f.note.take(18)} · ${originalText(f)}",
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false
                             )
                         }
                     }
@@ -530,7 +533,7 @@ private fun EditExpenseDialog(e: Expense, c: BudgetConfig, onDismiss: () -> Unit
                 }
                 OutlinedTextField(value = note, onValueChange = { note = it.take(60) }, singleLine = true, label = { Text("Что купил") })
                 OutlinedTextField(value = dateText, onValueChange = { dateText = it }, singleLine = true, label = { Text("Дата (ДД.ММ.ГГГГ)") }, isError = date == null)
-                if (!e.isIncome) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (!e.isIncome) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Category.entries.forEach { cat ->
                         FilterChip(selected = category == cat.key, onClick = { category = cat.key }, label = { Text(cat.label) }, leadingIcon = { Icon(cat.icon, null, Modifier.size(18.dp)) })
                     }
@@ -811,7 +814,7 @@ private fun AutoTrackCard(vm: BudgetViewModel) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Автоучёт из Kaspi и Wallet", style = MaterialTheme.typography.titleMedium)
             Text(
-                "ALI читает уведомления Kaspi, Google Wallet, Samsung Pay, Maybank и Touch 'n Go и сам находит траты и пополнения. " +
+                "Orbit читает уведомления Kaspi, Google Wallet, Samsung Pay, Maybank и Touch 'n Go и сам находит траты и пополнения. " +
                     "Всё остаётся на телефоне, сохраняются только сумма и название магазина.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -823,7 +826,7 @@ private fun AutoTrackCard(vm: BudgetViewModel) {
                     onClick = { com.example.study.outlook.OutlookNotificationListener.openNotificationAccessSettings(context) },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Включить доступ к уведомлениям") }
-                Text("В списке найди «ALI: уведомления» и включи.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("В списке найди «Orbit: уведомления» и включи.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = mode == "ask", onClick = { vm.setAutoMode("ask") }, label = { Text("Спрашивать") })
@@ -836,4 +839,48 @@ private fun AutoTrackCard(vm: BudgetViewModel) {
 /** Что открыть по кнопке виджета: трату или пополнение. */
 object BudgetRequests {
     @Volatile var income: Boolean = false
+}
+
+
+/** Курс RM ↔ ₸ прямо на экране недели: видно, когда обновляли, и можно поменять. */
+@Composable
+private fun RateRow(c: BudgetConfig, vm: BudgetViewModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var editing by remember { mutableStateOf(false) }
+    val updated = remember(c.rate) { BudgetSettings(context).rateUpdated }
+    val dateText = if (updated <= 0L) "не обновлялся" else "обновлён " +
+        java.time.LocalDate.ofEpochDay(updated).format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("ru-RU")))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Курс: 1 RM = ${"%.1f".format(java.util.Locale.US, c.rate).removeSuffix(".0")}\u00A0₸ · $dateText",
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        androidx.compose.material3.TextButton(onClick = { editing = true }) { Text("Изменить") }
+    }
+    if (editing) {
+        var text by remember { mutableStateOf("%.2f".format(java.util.Locale.US, c.rate).trimEnd('0').trimEnd('.')) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text("Курс ринггита") },
+            text = {
+                OutlinedTextField(
+                    value = text, onValueChange = { text = it },
+                    label = { Text("1 RM = ? ₸") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal)
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    text.replace(',', '.').toDoubleOrNull()?.takeIf { it in 10.0..1000.0 }?.let { vm.saveConfig(c.copy(rate = it)) }
+                    editing = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = false }) { Text("Отмена") } }
+        )
+    }
 }

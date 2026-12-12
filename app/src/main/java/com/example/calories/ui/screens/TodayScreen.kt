@@ -83,7 +83,7 @@ fun TodayScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 180.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -148,21 +148,22 @@ fun TodayScreen(
             }
         }
 
+        // Взвешивание: одна тихая строка, «Позже» прячет её до завтра
         if (needWeigh) {
             item {
-                SectionCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.MonitorWeight, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Пора взвеситься", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Раз в неделю, утром, до еды",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        OutlinedButton(onClick = onOpenProgress) { Text("Записать") }
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                val prefs = remember { ctx.getSharedPreferences("calories_ui", android.content.Context.MODE_PRIVATE) }
+                var snoozed by remember { mutableStateOf(prefs.getLong("weighSnooze", -1L) == today.toEpochDay()) }
+                if (!snoozed) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.MonitorWeight, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Пора взвеситься", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            prefs.edit().putLong("weighSnooze", today.toEpochDay()).apply()
+                            snoozed = true
+                        }) { Text("Позже") }
+                        TextButton(onClick = onOpenProgress) { Text("Записать") }
                     }
                 }
             }
@@ -176,7 +177,7 @@ fun TodayScreen(
             )
             if (foods.isEmpty()) {
                 Text(
-                    "Нажми на камеру внизу и сфоткай блюдо, или «Добавить» и напиши одной строкой.",
+                    "Сфоткай блюдо или нажми «Добавить».",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp, top = 4.dp)

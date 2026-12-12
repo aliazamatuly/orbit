@@ -65,7 +65,7 @@ fun TodayScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 128.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
@@ -74,6 +74,7 @@ fun TodayScreen(
                 dateText = nowLocal.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale("ru")))
                     .replaceFirstChar { it.uppercase() },
                 weekText = "Неделя: ${state.activeWeekParity.labelRu.lowercase()}",
+                overdue = state.overdueDeadlines.size,
                 urgent = state.urgentDeadlines.size,
                 upcoming = state.upcomingDeadlines.size,
                 classesCount = classes.size,
@@ -120,7 +121,14 @@ fun TodayScreen(
             }
         }
 
-        item { SectionHeader("Горит (48 ч)", state.urgentDeadlines.size) }
+        if (state.overdueDeadlines.isNotEmpty()) {
+            item { SectionHeader("Просрочено", state.overdueDeadlines.size) }
+            items(state.overdueDeadlines.take(10), key = { "over_${it.id}" }) { d ->
+                DeadlineCard(d, now, onToggleDone = { onToggleDone(d, it) }, onClick = { onOpenDeadline(d) })
+            }
+        }
+
+        item { SectionHeader("Ближайшие 48 часов", state.urgentDeadlines.size) }
         if (state.urgentDeadlines.isEmpty()) {
             item {
                 EmptyState(
@@ -163,6 +171,7 @@ private fun HeroCard(
     greeting: String,
     dateText: String,
     weekText: String,
+    overdue: Int,
     urgent: Int,
     upcoming: Int,
     classesCount: Int,
@@ -191,8 +200,8 @@ private fun HeroCard(
                 )
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatBox("$classesCount", "пар", Modifier.weight(1f))
-                    StatBox("$urgent", "горит", Modifier.weight(1f))
+                    StatBox("$overdue", "просрочено", Modifier.weight(1f), alert = overdue > 0)
+                    StatBox("$urgent", "за 48 ч", Modifier.weight(1f))
                     StatBox("$upcoming", "впереди", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
@@ -216,15 +225,16 @@ private fun HeroCard(
 }
 
 @Composable
-private fun StatBox(value: String, label: String, modifier: Modifier = Modifier) {
+private fun StatBox(value: String, label: String, modifier: Modifier = Modifier, alert: Boolean = false) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.14f))
+            .background(if (alert) MaterialTheme.colorScheme.error.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.14f))
             .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+        Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+            color = if (alert) MaterialTheme.colorScheme.error else Color.White, fontWeight = FontWeight.Bold)
         Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f))
     }
 }

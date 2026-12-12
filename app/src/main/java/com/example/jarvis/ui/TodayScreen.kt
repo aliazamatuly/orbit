@@ -1,6 +1,7 @@
 package com.example.jarvis.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.draw.clip
@@ -78,8 +79,16 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
     val focusMinutes = remember { AppSettings(context).focusMinutes }
     val streak = remember(tick, summary) { AlarmStats(context).streak }
 
-    val nextAlarm = alarms.mapNotNull { a -> AlarmController.nextFor(a)?.let { a to it } }.minByOrNull { it.second }
-    val nextReminder = reminders.mapNotNull { r -> ReminderScheduler.next(r)?.let { r to it } }.minByOrNull { it.second }
+    // Пересчитываем каждую минуту, чтобы не висело прошедшее время
+    val minute by androidx.compose.runtime.produceState(0) {
+        while (true) { kotlinx.coroutines.delay(60_000L - System.currentTimeMillis() % 60_000L); value++ }
+    }
+    val nextAlarm = remember(alarms, minute) {
+        alarms.mapNotNull { a -> AlarmController.nextFor(a)?.let { a to it } }.minByOrNull { it.second }
+    }
+    val nextReminder = remember(reminders, minute) {
+        reminders.mapNotNull { r -> ReminderScheduler.next(r)?.let { r to it } }.minByOrNull { it.second }
+    }
 
     // Цели на сегодня для колец
     val today = LocalDate.now()
@@ -116,6 +125,9 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
             }
         }
 
+        // Быстрая запись одной строкой, без интернета
+        item { com.example.ali.quick.QuickCaptureBar() }
+
         // Ключ Gemini один раз на всё приложение
         if (!hasKey) {
             item { GeminiKeyCard(onSave = vm::saveGeminiKey) }
@@ -146,7 +158,7 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
-                        if (streak > 0) {
+                        if (streak >= 2) {
                             Text("Встаёшь с первого раза $streak дн. подряд", style = MaterialTheme.typography.bodySmall, color = Amber)
                         }
                         nextReminder?.let { (r, at) ->
@@ -179,17 +191,28 @@ fun TodayScreen(vm: JarvisViewModel, modifier: Modifier, goTo: (String) -> Unit,
                         ProgressRing("Зал", if (trainedToday) 1 else 0, 1, Mint) { goTo("gym") }
                     }
                 }
-                Text("Нажми на кольцо, чтобы отметить стакан воды или витамины.",
+                Text("Нажми на кольцо, чтобы отметить.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
         item { FocusCard(focus, summary?.focusSuggestion, vm) }
 
+        // Подробности дня свёрнуты: главные цифры уже есть в «Коротко»
         item {
-            SectionCard("Сводка", icon = Icons.Default.School) {
+            var open by rememberSaveable { mutableStateOf(false) }
+            SectionCard {
+                Row(
+                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { open = !open }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.School, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Подробно на день", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(if (open) "Свернуть" else "Открыть", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
                 val s = summary
-                if (s == null) Text("Собираю…") else SummaryContent(s)
+                if (open) { if (s == null) Text("Собираю…") else SummaryContent(s, showMoneyAndFood = false) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         s?.let { vm.speak(JarvisBrain.morningLine(context) + it.speech()) }
@@ -217,7 +240,12 @@ private fun FocusCard(f: FocusEntity?, suggestion: String?, vm: JarvisViewModel)
                 modifier = Modifier.fillMaxWidth()
             )
             if (suggestion != null) {
-                AssistChip(onClick = { vm.setFocus(suggestion) }, label = { Text("Взять: $suggestion") })
+                // Подсказка: нажми, и это станет главным делом
+                AssistChip(
+                    onClick = { vm.setFocus(suggestion) },
+                    leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) },
+                    label = { Text("Предложение: $suggestion", maxLines = 2) }
+                )
             }
             Button(onClick = { vm.setFocus(text) }, enabled = text.isNotBlank()) { Text("Это главное") }
             return@SectionCard
@@ -271,7 +299,8 @@ private fun HubCard(h: com.example.ali.hub.HubSnapshot) {
     SectionCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Коротко", style = MaterialTheme.typography.titleMedium)
-            HubRow(Icons.Default.School, "Учёба", h.studyLine(), MaterialTheme.colorScheme.onSurfaceVariant) { nav("study") }
+            HubRow(Icons.Default.School, "Учёба", h.studyLine(), MaterialTheme.colorScheme.onSurfaceVariant,
+                badge = if (h.overdue > 0) "просрочено ${h.overdue}" else null) { nav("study") }
             HubRow(Icons.Default.Restaurant, "Еда", h.foodLine(), MaterialTheme.colorScheme.onSurfaceVariant) { nav("food") }
             HubRow(
                 Icons.Default.AccountBalanceWallet, "Бюджет", h.budgetLine(),
@@ -282,7 +311,7 @@ private fun HubCard(h: com.example.ali.hub.HubSnapshot) {
 }
 
 @Composable
-private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, line: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, line: String, color: androidx.compose.ui.graphics.Color, badge: String? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -294,8 +323,21 @@ private fun HubRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title:
         Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = color, maxLines = 2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                if (badge != null) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.15f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            Text(line, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"), color = color, maxLines = 2)
         }
         Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }

@@ -50,6 +50,11 @@ class BudgetSettings(context: Context) {
         get() = p.getString("autoMode", "ask") ?: "ask"
         set(v) = p.edit().putString("autoMode", v).apply()
 
+    /** Когда последний раз меняли курс (epochDay), 0 = не меняли. */
+    var rateUpdated: Long
+        get() = p.getLong("rateUpdated", 0L)
+        set(v) = p.edit().putLong("rateUpdated", v).apply()
+
     var seeded: Boolean
         get() = p.getBoolean("seeded", false)
         set(v) = p.edit().putBoolean("seeded", v).apply()

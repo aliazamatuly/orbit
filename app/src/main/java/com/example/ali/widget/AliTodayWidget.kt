@@ -82,7 +82,7 @@ private fun Content(context: Context, h: HubSnapshot?) {
             .padding(12.dp)
     ) {
         if (h == null) {
-            Text("ALI", style = TextStyle(color = ColorProvider(Muted), fontSize = 13.sp))
+            Text("Orbit", style = TextStyle(color = ColorProvider(Muted), fontSize = 13.sp))
             return@Column
         }
         val b = h.budget

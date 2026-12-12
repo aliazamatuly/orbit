@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,6 +66,15 @@ fun JarvisRoot(vm: JarvisViewModel, tabRequest: String?, onTabHandled: () -> Uni
             }
         }
         if (tabRequest != null) onTabHandled()
+    }
+    // Быстрая строка не поняла фразу: открываем чат и спрашиваем Jarvis
+    val quickAsk by com.example.ali.quick.QuickCapture.toJarvis.collectAsState()
+    LaunchedEffect(quickAsk) {
+        val t = quickAsk ?: return@LaunchedEffect
+        com.example.ali.quick.QuickCapture.toJarvis.value = null
+        settingsOpen = false
+        current = "jarvis"
+        vm.send(t)
     }
     BackHandler(enabled = settingsOpen) { settingsOpen = false }
 

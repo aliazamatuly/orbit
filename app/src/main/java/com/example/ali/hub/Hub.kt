@@ -49,7 +49,6 @@ data class HubSnapshot(
 
     /** Короткие строки для карточки «Всё сразу» и утренней сводки. */
     fun studyLine(): String = when {
-        overdue > 0 -> "Просрочено: $overdue. " + (nextDeadline?.let { "${it.courseName} · ${it.title}" } ?: "")
         nextDeadline != null -> "${nextDeadline.courseName} · ${nextDeadline.title} — ${DueText.relative(nextDeadline.dueAtMs)}"
         else -> "Дедлайнов нет"
     }

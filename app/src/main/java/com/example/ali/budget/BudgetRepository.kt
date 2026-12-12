@@ -23,6 +23,7 @@ class BudgetRepository(context: Context) {
     val expenses: Flow<List<Expense>> = dao.observeAll()
 
     fun saveConfig(c: BudgetConfig) {
+        if (c.rate != _config.value.rate) settingsStore.rateUpdated = java.time.LocalDate.now().toEpochDay()
         settingsStore.save(c)
         _config.value = c
     }

@@ -12,7 +12,7 @@ import com.example.jarvis.summary.MorningSummary
 
 /** Короткая сводка: максимум по 3 пункта в каждом разделе. */
 @Composable
-fun SummaryContent(s: MorningSummary) {
+fun SummaryContent(s: MorningSummary, showMoneyAndFood: Boolean = true) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(s.dateText.replaceFirstChar { it.uppercase() }, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -25,8 +25,10 @@ fun SummaryContent(s: MorningSummary) {
             if (s.deadlines.isNotEmpty()) Block("Дедлайны на неделе", s.deadlines)
         }
         if (s.today.isNotEmpty()) Block("Ещё сегодня", s.today.map { it.replaceFirstChar { c -> c.uppercase() } })
-        s.foodLine?.let { Block("Еда", listOf(it)) }
-        s.budgetLine?.let { Block("Бюджет", listOf(it)) }
+        if (showMoneyAndFood) {
+            s.foodLine?.let { Block("Еда", listOf(it)) }
+            s.budgetLine?.let { Block("Бюджет", listOf(it)) }
+        }
         Text(s.focusLine, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.secondary)
     }

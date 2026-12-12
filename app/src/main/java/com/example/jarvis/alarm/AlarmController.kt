@@ -55,7 +55,9 @@ object AlarmController {
         val day = when (at.toLocalDate()) {
             today -> "сегодня"
             today.plusDays(1) -> "завтра"
-            else -> com.example.jarvis.core.Days.SHORT[at.dayOfWeek.value - 1]
+            // Дальше завтра: день недели и дата, чтобы «пт» не путался с прошедшей пятницей
+            else -> com.example.jarvis.core.Days.SHORT[at.dayOfWeek.value - 1].lowercase() + ", " +
+                at.format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.forLanguageTag("ru-RU")))
         }
         return "$day в ${TimeText.hm(at.hour * 60 + at.minute)}"
     }
