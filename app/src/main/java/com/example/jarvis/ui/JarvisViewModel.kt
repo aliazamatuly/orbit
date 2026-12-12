@@ -68,6 +68,16 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val summary = MutableStateFlow<MorningSummary?>(null)
     val hub = MutableStateFlow<com.example.ali.hub.HubSnapshot?>(null)
 
+    init {
+        // Дедлайны поменялись (синхронизация Moodle, галочка в Учёбе): «Коротко» пересчитывается сразу.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                (ctx.applicationContext as com.example.ali.AliApp).container.studyRepository.deadlines
+                    .collect { hub.value = runCatching { com.example.ali.hub.Hub.snapshot(ctx) }.getOrNull() ?: hub.value }
+            }
+        }
+    }
+
     /** Почему Jarvis сейчас молчит (null = говорит вслух). */
     val quiet = MutableStateFlow<String?>(null)
 
